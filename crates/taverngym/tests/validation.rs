@@ -353,8 +353,8 @@ fn timewarp_offer_follows_the_official_rules() {
                 .filter(|o| db().get(o.0.card()).id.contains("_HeroPowerSpell_"))
                 .count();
             assert_eq!(powers, usize::from(!major), "seed {seed} major {major}");
-            // Two of the three minions are tied to the most common type (the warband is
-            // three minions of one type), when the pool has that many.
+            // At least one minion is tied to the most common type (the warband is three
+            // minions of one type), when the pool has one.
             let most = db().get(typed[0]).races;
             let tied = offer
                 .iter()
@@ -373,9 +373,9 @@ fn timewarp_offer_follows_the_official_rules() {
                         && d.tw_types.intersects(most)
                 })
                 .count();
-            if typed.len() == 3 && available >= 2 {
+            if typed.len() == 3 && available >= 1 {
                 assert!(
-                    tied >= 2,
+                    tied >= 1,
                     "seed {seed} major {major}: {tied} of the most common type"
                 );
             }

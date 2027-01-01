@@ -5,11 +5,35 @@ use super::*;
 
 const SKELETON: &str = "BG_ICC_026t";
 
-/// Attach `card` (a spell giving a minion a text) to the minion.
-fn attach(c: &mut Ctx, t: EntityId, card: CardId) {
+/// Attach `card` (a spell giving a minion a text) to the minion, with the text's own number.
+fn attach(c: &mut Ctx, t: EntityId, card: CardId, data: i32) {
     if let Some(m) = c.minion_mut(t) {
-        m.attached.push(card);
+        m.attach(card, data);
     }
+}
+
+/// The extra stats this copy of a stat spell gives: the Tavern-spell bonus and Squirky's.
+/// For spells that give their stats later or to the whole game, so not through `spell_buff`.
+fn cast_extra(c: &Ctx, me: Me) -> (i32, i32) {
+    let (a, h) = c.spell_extra(me.side);
+    let sq = super::new372_d::squirky_extra(me.data);
+    (a.saturating_add(sq), h.saturating_add(sq))
+}
+
+/// Attack and Health in one attachment number, 16 bits each (0..=65535). 0 means no extra.
+fn pack_extra((a, h): (i32, i32)) -> i32 {
+    let part = |x: i32| x.clamp(0, 0xFFFF) as u32;
+    (part(a) << 16 | part(h)) as i32
+}
+
+/// "At the end of your turn, gain +n/+n", plus the extra the spell had when it was cast.
+fn gain_with_extra(c: &mut Ctx, me: Me, n: i32) {
+    let extra = me.data as u32;
+    c.buff(
+        me.eid,
+        n + (extra >> 16) as i32,
+        n + (extra & 0xFFFF) as i32,
+    );
 }
 
 /// Elemental Invocation: give a minion +a/+a; an Elemental also gets `kw` until next turn.
@@ -34,13 +58,17 @@ fn invocation_script(f: crate::script::FxT) -> Script {
 pub fn scripts() -> Vec<(&'static str, Script)> {
     vec![
         // Echoing Roar: give a friendly minion "At the end of your turn, gain +3/+3" (the
-        // spell is attached as the enchantment).
+        // spell is attached as the enchantment, with the extra stats it had at the cast).
         (
             "BG28_814",
             Script {
-                spell: Some(|c, me, t| attach(c, t, me.card)),
+                spell: Some(|c, me, t| {
+                    let extra = pack_extra(cast_extra(c, me));
+                    attach(c, t, me.card, extra);
+                }),
                 spell_target: TargetSpec::Friendly,
-                end_of_turn: Some(|c, me| c.buff(me.eid, 3, 3)),
+                end_of_turn: Some(|c, me| gain_with_extra(c, me, 3)),
+                shown: Some(|c, sh| shown_spell_stats(c, sh, 3, 3)),
                 ..E
             },
         ),
@@ -49,11 +77,13 @@ pub fn scripts() -> Vec<(&'static str, Script)> {
             "BG37_311",
             Script {
                 spell: Some(|c, me, _| {
+                    let extra = pack_extra(cast_extra(c, me));
                     for t in c.friendly_where(me.side, |m| m.is(Races::DRAGON)) {
-                        attach(c, t, me.card);
+                        attach(c, t, me.card, extra);
                     }
                 }),
-                end_of_turn: Some(|c, me| c.buff(me.eid, 2, 2)),
+                end_of_turn: Some(|c, me| gain_with_extra(c, me, 2)),
+                shown: Some(|c, sh| shown_spell_stats(c, sh, 2, 2)),
                 ..E
             },
         ),
@@ -63,7 +93,7 @@ pub fn scripts() -> Vec<(&'static str, Script)> {
             Script {
                 spell: Some(|c, me, t| {
                     if c.minion(t).is_some_and(|m| m.is(Races::UNDEAD)) {
-                        attach(c, t, me.card);
+                        attach(c, t, me.card, 0);
                     }
                 }),
                 spell_target: TargetSpec::FriendlyRace(Races::UNDEAD),
@@ -76,11 +106,13 @@ pub fn scripts() -> Vec<(&'static str, Script)> {
             "BG37_320",
             Script {
                 spell: Some(|c, me, _| {
+                    let (a, h) = cast_extra(c, me);
                     c.bump_player_stat(me.side, |s| {
-                        s.beast_atk = s.beast_atk.saturating_add(2);
-                        s.beast_hp = s.beast_hp.saturating_add(2);
+                        s.beast_atk = s.beast_atk.saturating_add(a).saturating_add(2);
+                        s.beast_hp = s.beast_hp.saturating_add(h).saturating_add(2);
                     });
                 }),
+                shown: Some(|c, sh| shown_spell_stats(c, sh, 2, 2)),
                 ..E
             },
         ),

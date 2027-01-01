@@ -7457,7 +7457,7 @@ fn timeworn_candelabra_follows_the_timewarp_offer_rules() {
     use taverngym::debug::{DebugCmd, run_debug};
     use taverngym::types::Races;
     for seed in 0..40 {
-        // Major Timewarp, five Murlocs: two of the three options are tied to Murlocs, and no
+        // Major Timewarp, five Murlocs: at least one of the options is tied to Murlocs, and no
         // option is tied to a type that isn't in the lobby.
         let mut g = murloc_game(seed, 9, RulesConfig::default());
         let lobby = g.lobby_races;
@@ -7484,7 +7484,7 @@ fn timeworn_candelabra_follows_the_timewarp_offer_rules() {
             o.iter()
                 .filter(|m| tied(m).intersects(Races::MURLOC))
                 .count()
-                >= 2,
+                >= 1,
             "seed {seed}"
         );
         // Minor Timewarp with an empty warband: cards that need four minions are not offered.

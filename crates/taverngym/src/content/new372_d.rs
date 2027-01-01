@@ -1553,20 +1553,16 @@ pub fn scripts() -> Vec<(&'static str, Script)> {
                 ..E
             },
         ),
-        // Timewarped Engineer: Activate (3): trigger all friendly end of turn effects.
+        // Timewarped Engineer: Activate (3): trigger all friendly end of turn effects, each as
+        // often as yours trigger (Drakkari Enchanter).
         (
             "BG37_Giant_401",
             Script {
                 activate: Some((3, TargetSpec::None, |c, me, _| {
+                    let times = me.g() as u32 * c.end_of_turn_mult(me.side);
                     for e in c.friendly(me.side) {
                         if e != me.eid {
-                            c.run_minion_hook(
-                                me.side,
-                                e,
-                                |s| s.end_of_turn,
-                                me.g() as u32,
-                                "end of turn",
-                            );
+                            c.run_minion_hook(me.side, e, |s| s.end_of_turn, times, "end of turn");
                         }
                     }
                 })),
@@ -1717,6 +1713,9 @@ pub fn scripts() -> Vec<(&'static str, Script)> {
                         let card = CardId((m.counter - 1) as u32);
                         if let Some(i) = m.attached.iter().rposition(|x| *x == card) {
                             m.attached.remove(i);
+                            if i < m.attachment_data.len() {
+                                m.attachment_data.remove(i);
+                            }
                         }
                     }
                     m.counter = 0;

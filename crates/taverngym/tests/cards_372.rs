@@ -222,3 +222,101 @@ fn every_pool_card_has_a_script() {
         .collect();
     assert!(missing.is_empty(), "{missing:?}");
 }
+
+/// Cast `id` from the hand with a Tavern-spell bonus of +3/+1 that is gone again afterwards.
+fn cast_with_bonus(g: &mut Game, id: &str) {
+    (g.players[0].stats.spell_atk, g.players[0].stats.spell_hp) = (3, 1);
+    give(g, 0, id);
+    if id == "BG28_814" {
+        cast_on(g, 0, 0);
+    } else {
+        play_last(g, 0);
+    }
+    (g.players[0].stats.spell_atk, g.players[0].stats.spell_hp) = (0, 0);
+}
+
+#[test]
+fn end_of_turn_spells_keep_the_bonus_they_were_cast_with() {
+    // Echoing Roar +3/+3 and Dragonstorm +2/+2, on a Dragon.
+    for (id, n) in [("BG28_814", 3), ("BG37_311", 2)] {
+        let mut g = game(20);
+        set_board(&mut g, 0, &["BG35_814"]);
+        let (a, h) = stats(&g, 0)[0];
+        cast_with_bonus(&mut g, id);
+        assert_eq!(stats(&g, 0), [(a, h)], "{id}: nothing yet");
+        // A second copy without a bonus keeps its own number.
+        give(&mut g, 0, id);
+        if id == "BG28_814" {
+            cast_on(&mut g, 0, 0);
+        } else {
+            play_last(&mut g, 0);
+        }
+        g.apply(0, Action::EndTurn).unwrap();
+        assert_eq!(stats(&g, 0)[0], (a + 2 * n + 3, h + 2 * n + 1), "{id}");
+    }
+}
+
+#[test]
+fn goldrinns_blessing_takes_the_tavern_spell_bonus() {
+    let mut g = game(21);
+    set_board(&mut g, 0, &[ALLEYCAT, GOLEM]);
+    cast_with_bonus(&mut g, "BG37_320");
+    assert_eq!(stats(&g, 0), [(1 + 5, 1 + 3), (5, 5)]);
+}
+
+#[test]
+fn squirky_improves_spells_that_give_stats_later() {
+    for (id, n) in [("BG28_814", 3), ("BG37_320", 2)] {
+        let mut g = game(22);
+        set_board(&mut g, 0, &[ALLEYCAT, "BG37_862"]);
+        let h = give(&mut g, 0, id);
+        activate(&mut g, 0, 1, Some(h));
+        if id == "BG28_814" {
+            cast_on(&mut g, 0, 0);
+            g.apply(0, Action::EndTurn).unwrap();
+        } else {
+            play_last(&mut g, 0);
+        }
+        assert_eq!(stats(&g, 0)[0], (1 + n + 3, 1 + n + 3), "{id}");
+    }
+}
+
+#[test]
+fn engineers_trigger_as_often_as_your_end_of_turn_effects() {
+    // Echoing Roar on a Golem: +3/+3 per trigger. Efficient Engineer picks it, Timewarped
+    // Engineer triggers everything.
+    for (engineer, pick) in [("BG31_301", true), ("BG37_Giant_401", false)] {
+        for (drakkari, times) in [(false, 1), (true, 2)] {
+            let mut g = game(23);
+            let board = [GOLEM, engineer, "BG26_ICC_901"];
+            set_board(&mut g, 0, &board[..if drakkari { 3 } else { 2 }]);
+            give(&mut g, 0, "BG28_814");
+            cast_on(&mut g, 0, 0);
+            let target = pick.then(|| eid(&g, 0, 0));
+            activate(&mut g, 0, 1, target);
+            let gain = 5 + 3 * times;
+            assert_eq!(stats(&g, 0)[0], (gain, gain), "{engineer} {drakkari}");
+        }
+    }
+}
+
+#[test]
+fn a_timewarp_offer_does_not_always_hold_two_cards_of_the_main_type() {
+    use taverngym::content::timewarp;
+    let mut seen = [0; 4];
+    for seed in 0..60 {
+        let mut g = game(900 + seed);
+        g.lobby_races = g.lobby_races.union(Races::MURLOC);
+        set_board(&mut g, 0, &["BG22_202"; 3]);
+        let offer = g.with_recruit(0, |c| timewarp::offer(c, 0, true));
+        let tied = |o: &(Item, i32)| {
+            o.0.as_minion().is_some() && db().get(o.0.card()).tw_types.intersects(Races::MURLOC)
+        };
+        seen[offer.iter().filter(|o| tied(o)).count()] += 1;
+    }
+    assert_eq!(seen[0], 0, "always at least one: {seen:?}");
+    assert!(
+        seen[1] > 0 && seen[2] + seen[3] > 0,
+        "one or more: {seen:?}"
+    );
+}

@@ -67,8 +67,8 @@ The five cards, sorted by cost, are 3 minions and 2 non-minions (spells or secon
 three cost 1 Chronum and two cost 2 or more. They are filled in this order:
 
 - The most common type is the lobby type with the most minions across warband and hand (ties
-  random). The simulator draws two of the three minions from cards tied to it (fewer if there are
-  not enough) and fits the rest of the offer around their costs.
+  random). The simulator draws one minion from the cards tied to it ("at least one card", Developer
+  Insight) and fits the rest of the offer around its cost; other slots can hold more of that type.
 - The three 1-Chronum cards are split between minions and non-minions as 3+0, 2+1 or 1+2, tried
   in random order: the first split that fills all five slots wins, else the fullest (assumption).
 - A Minor offer includes one second Hero Power if one is eligible and fits, never more. The other
@@ -84,7 +84,7 @@ three cost 1 Chronum and two cost 2 or more. They are filled in this order:
 - Timewarped Jungle King and Timewarped Tamuzo require a summon in the previous combat.
 - Timeworn Candelabra (2-cost minion; Lesser: Minor, Greater: Major), Timewarped Beanstalk (1-cost
   card, Major) and Timewarped Revelation (1-cost and 2-cost minion, Minor) Discover by the visit's
-  rules: only cards the player could be offered, two of three tied to the most common type when
+  rules: only cards the player could be offered, one tied to the most common type when
   possible, other types at most once, never a second Hero Power (assumption: no official source).
 
 ## Scripts, interface and settings

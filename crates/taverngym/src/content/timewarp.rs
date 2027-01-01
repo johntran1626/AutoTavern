@@ -9,7 +9,7 @@
 //! Offer rules implemented: 3 minions + 2 non-minions; three cards costing 1 and two costing 2 or
 //! more; the Minor Timewarp includes a second Hero Power while the player has only one; typed cards
 //! (`CardDef::tw_types`) need their type in the lobby and the player "in" it (2 minions for Minor,
-//! 3 for Major); two of the three minions are tied to the most common type of the warband and hand;
+//! 3 for Major); at least one minion is tied to the most common type of the warband and hand;
 //! at most one card of each other type; the card conditions listed in the Developer Insight.
 //! Unspent Chronum is lost; only Timewarped Investment (offered in the Minor Timewarp of the global
 //! system) carries one Chronum over to the Major Timewarp.
@@ -179,7 +179,7 @@ fn eligible(c: &mut Ctx, side: Side, major: bool) -> (Vec<&'static CardDef>, Rac
 
 /// Minions for a Discover from the Timewarp ("Discover a 2-Cost minion from the Minor Timewarp",
 /// Timeworn Candelabra): `n` different minions costing `cost` Chronum, chosen by the visit's own
-/// rules -- only cards this player could be offered there, two of them tied to the most common type
+/// rules -- only cards this player could be offered there, one of them tied to the most common type
 /// when there are such cards, at most one of each other type. No source describes this Discover
 /// itself; the simulator follows the visit's rules.
 pub fn discover_minions(c: &mut Ctx, side: Side, major: bool, cost: i32, n: usize) -> Vec<CardId> {
@@ -205,7 +205,7 @@ pub fn discover_cards(
     let mut picked: Vec<&CardDef> = vec![];
     let mut used = Races::NONE;
     while picked.len() < n {
-        let lead = picked.len() < 2 && !most.is_none();
+        let lead = picked.is_empty() && !most.is_none();
         let pool = |strict: bool| -> Vec<(CardId, u64)> {
             cands
                 .iter()
@@ -250,24 +250,19 @@ pub fn offer(c: &mut Ctx, side: Side, major: bool) -> Vec<(Item, i32)> {
         let ws: Vec<(CardId, u64)> = pool.iter().map(|d| (d.cid, weight(d))).collect();
         c.weighted_distinct(ws, 1).first().map(|x| db().get(*x))
     };
-    // Two minions of the most common type come first (as many as there are): the shape of
-    // the offer is then chosen around their costs.
-    let mut lead: Vec<&'static CardDef> = vec![];
-    for _ in 0..2 {
-        if most.is_none() {
-            break;
-        }
+    // A minion of the most common type comes first ("you'll get at least one card that has that
+    // type"): the shape of the offer is then chosen around its cost. The others can be of that
+    // type too, by their weights.
+    let lead = if most.is_none() {
+        None
+    } else {
         let pool: Vec<&CardDef> = cands
             .iter()
             .copied()
             .filter(|d| d.kind == CardKind::Minion && d.tw_types.intersects(most))
-            .filter(|d| !lead.iter().any(|x| x.cid == d.cid))
-            .filter(|d| !is_starcraft(d) || !lead.iter().any(|x| is_starcraft(x)))
             .collect();
-        let Some(d) = draw(c, pool) else { break };
-        lead.push(d);
-    }
-    let cheap_lead = lead.iter().filter(|d| bucket(d).1).count();
+        draw(c, pool)
+    };
     // (cheap minions, cheap non-minions): 3 minions + 2 non-minions, 3 cheap + 2 dear.
     let mut shapes = [(3usize, 0usize), (2, 1), (1, 2)];
     c.g.rng.shuffle(&mut shapes);
@@ -282,8 +277,8 @@ pub fn offer(c: &mut Ctx, side: Side, major: bool) -> Vec<(Item, i32)> {
         {
             continue;
         }
-        if cheap_lead > m1 || lead.len() - cheap_lead > 3 - m1 {
-            continue; // the leading minions don't fit this shape
+        if lead.is_some_and(|d| if bucket(d).1 { m1 == 0 } else { m1 == 3 }) {
+            continue; // the leading minion doesn't fit this shape
         }
         let mut room = [[2 - s1, s1], [3 - m1, m1]]; // [minion?][cheap?]
         let mut picked: Vec<&CardDef> = vec![];
@@ -307,8 +302,8 @@ pub fn offer(c: &mut Ctx, side: Side, major: bool) -> Vec<(Item, i32)> {
                 // At most one card of a type that isn't the most common one.
                 && (d.tw_types.intersects(most) || !d.tw_types.intersects(used))
         };
-        // 1. The two minions of the most common type.
-        for d in lead.iter().copied() {
+        // 1. The minion of the most common type.
+        if let Some(d) = lead {
             take(d, &mut room, &mut picked, &mut used);
         }
         // 2. The second Hero Power of the Minor Timewarp.
