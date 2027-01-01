@@ -320,3 +320,17 @@ fn a_timewarp_offer_does_not_always_hold_two_cards_of_the_main_type() {
         "one or more: {seen:?}"
     );
 }
+
+#[test]
+fn the_observation_shows_squirkys_extra_and_not_its_tag() {
+    use taverngym::content::new372_d::shown_spell_data;
+    let mut g = game(24);
+    set_board(&mut g, 0, &[ALLEYCAT, "BG37_862"]);
+    let h = give(&mut g, 0, "BG28_814");
+    activate(&mut g, 0, 1, Some(h));
+    let Item::Spell { data, .. } = g.players[0].hand[0].item else {
+        panic!("a spell")
+    };
+    assert_eq!(shown_spell_data(data), 3);
+    assert_eq!(shown_spell_data(5), 5, "other data is unchanged");
+}

@@ -111,7 +111,7 @@ fn push_item(f: &mut Vec<f32>, it: Option<&Item>, cost: i32, locked: u8, flags: 
         Some(Item::Spell { card, data }) => {
             f.extend(head(0.0));
             f.push(1.0);
-            f.push(*data as f32 / 6.0);
+            f.push(crate::content::new372_d::shown_spell_data(*data) as f32 / 6.0);
             f.push(0.0);
             f.push(0.0);
             f.push(db().get(*card).tier as f32 / 6.0);

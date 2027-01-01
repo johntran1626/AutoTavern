@@ -315,6 +315,16 @@ pub fn squirky_extra(data: i32) -> i32 {
     }
 }
 
+/// A spell's data as an observation shows it: Squirky's extra stats in place of the raw tag,
+/// which is far too large for a network's input.
+pub fn shown_spell_data(data: i32) -> i32 {
+    if data >= SQUIRKY_TAG {
+        squirky_extra(data) + data % SQUIRKY_TAG
+    } else {
+        data
+    }
+}
+
 // ---------------------------------------------------------------------------- scripts
 
 fn command_the_elements(c: &mut Ctx, me: Me) {
